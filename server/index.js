@@ -1,10 +1,21 @@
+require('dotenv').config();
+
 const express = require('express');
 const http = require('http');
 const { Server } = require('socket.io');
 const mongoose = require('mongoose');
 const cors = require('cors');
 const cookieParser = require('cookie-parser');
-require('dotenv').config();
+
+// Check required environment variables
+if (!process.env.MONGO_URI) {
+  console.error('❌ MONGO_URI is missing!');
+  process.exit(1);
+}
+if (!process.env.JWT_SECRET) {
+  console.error('❌ JWT_SECRET is missing!');
+  process.exit(1);
+}
 
 const authRoutes = require('./routes/auth');
 const gigRoutes = require('./routes/gigs');
@@ -53,14 +64,12 @@ const onlineUsers = new Map();
 io.on('connection', (socket) => {
   console.log('🔌 User connected:', socket.id);
 
-  // User joins with their userId
   socket.on('join', (userId) => {
     onlineUsers.set(userId, socket.id);
     socket.userId = userId;
     console.log(`✅ User ${userId} is online`);
   });
 
-  // Send a message
   socket.on('sendMessage', ({ conversationId, senderId, receiverId, message }) => {
     const receiverSocketId = onlineUsers.get(receiverId);
     if (receiverSocketId) {
@@ -73,7 +82,6 @@ io.on('connection', (socket) => {
     }
   });
 
-  // Typing indicator
   socket.on('typing', ({ conversationId, receiverId }) => {
     const receiverSocketId = onlineUsers.get(receiverId);
     if (receiverSocketId) {
@@ -99,6 +107,17 @@ io.on('connection', (socket) => {
 // Make io accessible in routes
 app.set('io', io);
 
+// Catch uncaught errors
+process.on('uncaughtException', (err) => {
+  console.error('❌ Uncaught Exception:', err);
+  process.exit(1);
+});
+
+process.on('unhandledRejection', (err) => {
+  console.error('❌ Unhandled Rejection:', err);
+  process.exit(1);
+});
+
 // MongoDB connection
 mongoose
   .connect(process.env.MONGO_URI)
@@ -107,4 +126,7 @@ mongoose
     const PORT = process.env.PORT || 5000;
     server.listen(PORT, () => console.log(`🚀 Server running on port ${PORT}`));
   })
-  .catch((err) => console.error('❌ MongoDB connection error:', err));
+  .catch((err) => {
+    console.error('❌ MongoDB connection error:', err.message);
+    process.exit(1);
+  });
